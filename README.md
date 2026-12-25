@@ -38,6 +38,24 @@ marked as likely false positives and left out of the proposed state. Where two r
 basic centres sit within four bonds, the table says so, because protonating one
 lowers the other and the model scores each site on its own.
 
+## What it does not cover
+
+Input is checked before anything is predicted, and a molecule outside this scope is set
+aside with its reason while the rest of a batch goes through:
+
+- **Elements**: only H, B, C, N, O, F, P, S, Cl, Br and I. Anything else — a transition
+  metal above all — is refused, because MolGpKa was trained on organic drug-like
+  molecules and MMFF94s has no parameters for metal centres. A pKa for a cobalt complex
+  would look as confident as any other and mean nothing.
+- **Dummy or query atoms** (`*`): send a complete structure.
+- **More than one fragment**: send the ligand on its own. A counter-ion is not stripped
+  silently, because that would change the net charge written into the export.
+
+For a metal complex the workflow is: predict the free, uncoordinated ligand here to
+settle its peripheral protonation states, then treat the metal centre separately —
+partial charges and coordination geometry from DFT (ORCA, Psi4), or a bonded model built
+with [MCPB.py](https://ambermd.org/tutorials/advanced/tutorial20/mcpbpy.htm).
+
 ## Running it locally
 
 ```bash
@@ -54,6 +72,7 @@ laptop CPU.
 
 ```bash
 python tests/test_app.py                                  # drives the app headlessly
+python tests/test_guardrail.py                            # metal and element guardrail
 python tests/test_parity.py /path/to/MolGpKa/src          # needs the upstream stack
 ```
 
@@ -76,6 +95,8 @@ scripts/
   convert_weights.py         regenerates the .npz weights from upstream .pth
 tests/
   test_parity.py             checks this code against upstream MolGpKa
+  test_guardrail.py          checks metal complexes never reach the model
+  test_app.py                drives the interface headlessly
 docs/                        notes kept from the original command-line tool
 ```
 

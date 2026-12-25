@@ -6,6 +6,8 @@ import io
 from rdkit import Chem
 from rdkit.Chem import AllChem
 
+from .pka import check_supported
+
 CSV_COLUMNS = [
     ("acid_or_base", "type"),
     ("element", "atom"),
@@ -23,6 +25,7 @@ def build_3d(mol, seed=42):
 
     Returns (molecule with one conformer, name of the force field used).
     """
+    check_supported(mol, "This structure")  # MMFF94s has no metal parameters
     mol_3d = Chem.AddHs(mol)
     params = AllChem.ETKDGv3()
     params.randomSeed = seed

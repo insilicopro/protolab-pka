@@ -79,7 +79,34 @@ def main():
     if not bad.error:
         print("FAILED: a SMILES RDKit cannot read produced no message")
         return 1
-    print("bad SMILES handled:", bad.error[0].value)
+    if "not-a-molecule" not in bad.error[0].value:
+        print(f"FAILED: the message does not quote the input: {bad.error[0].value}")
+        return 1
+    print("bad SMILES handled:", bad.error[0].value.replace("\n", " "))
+
+    # A batch with a metal complex in it: the complex is set aside, the rest runs.
+    mixed = AppTest.from_file(APP, default_timeout=180).run()
+    mixed.text_area[0].input(
+        "CC(=O)[O-].CC(=O)[O-].[Co+2] cobalt acetate\n"
+        "[cH-]1cccc1.[cH-]1cccc1.[Fe+2] ferrocene\n"
+        f"{SMILES} {NAME}").run()
+    mixed.button[0].click().run()
+    if mixed.exception:
+        print("FAILED on the mixed batch:", mixed.exception[0].value)
+        return 1
+    if not mixed.warning:
+        print("FAILED: the metal complexes were not reported")
+        return 1
+    banner = mixed.warning[0].value
+    for token in ("cobalt acetate", "ferrocene", "Co", "Fe", "MCPB.py"):
+        if token not in banner:
+            print(f"FAILED: the banner does not mention {token!r}")
+            return 1
+    labels = {m.label: m.value for m in mixed.metric}
+    if labels.get("Net charge") != "+0":
+        print(f"FAILED: the organic molecule did not go through: {labels}")
+        return 1
+    print("mixed batch: 2 set aside, ciprofloxacin still predicted ->", labels)
 
     print("PASS")
     return 0

@@ -7,7 +7,8 @@ import streamlit as st
 from rdkit import Chem, RDLogger
 
 from protolab import draw, export
-from protolab.pka import analyze, apply_protonation, default_selection, enrich_sites, site_key
+from protolab.pka import (UNSUPPORTED_GUIDANCE, UnsupportedMolecule, analyze, apply_protonation,
+                          check_supported, default_selection, enrich_sites, site_key)
 
 RDLogger.DisableLog("rdApp.*")
 
@@ -102,18 +103,27 @@ def parse_smiles_box(text):
     return out
 
 
-def smiles_from_molblock(text, name):
-    """First molecule of an SDF or MOL file. Coordinates do not affect the prediction."""
+def molecules_from_molblock(text, stem):
+    """Every record of an SDF or MOL file. Coordinates do not affect the prediction.
+
+    A record is named after its own title line when it has one, otherwise after the
+    file, numbered when the file holds more than one.
+    """
     supplier = Chem.SDMolSupplier()
     supplier.SetData(text, sanitize=True, removeHs=True)
-    mol = next((m for m in supplier if m is not None), None)
-    if mol is None:
-        mol = Chem.MolFromMolBlock(text)
-    if mol is None:
-        return None
-    if mol.HasProp("_Name") and mol.GetProp("_Name").strip():
-        name = mol.GetProp("_Name").strip()
-    return name, Chem.MolToSmiles(mol)
+    mols = [m for m in supplier if m is not None]
+    if not mols:
+        single = Chem.MolFromMolBlock(text)
+        if single is None:
+            return []
+        mols = [single]
+
+    out = []
+    for i, mol in enumerate(mols, start=1):
+        title = mol.GetProp("_Name").strip() if mol.HasProp("_Name") else ""
+        name = title or (f"{stem} {i}" if len(mols) > 1 else stem)
+        out.append((name, Chem.MolToSmiles(mol)))
+    return out
 
 
 @st.cache_data(show_spinner=False)
@@ -155,17 +165,14 @@ molecules = parse_smiles_box(text)
 for name in picked_demo:
     molecules.append(next((n, s) for n, s in DEMO if n == name))
 for upload in uploads or []:
-    parsed = smiles_from_molblock(upload.getvalue().decode("utf-8", "replace"),
-                                  os.path.splitext(upload.name)[0])
-    if parsed is None:
+    parsed = molecules_from_molblock(upload.getvalue().decode("utf-8", "replace"),
+                                     os.path.splitext(upload.name)[0])
+    if not parsed:
         st.warning(f"RDKit could not read {upload.name}.")
-    else:
-        molecules.append(parsed)
+    molecules.extend(parsed)
 for filename in picked_local:
     with open(os.path.join(SAMPLES, filename)) as handle:
-        parsed = smiles_from_molblock(handle.read(), os.path.splitext(filename)[0])
-    if parsed:
-        molecules.append(parsed)
+        molecules.extend(molecules_from_molblock(handle.read(), os.path.splitext(filename)[0]))
 
 if run and molecules:
     st.session_state["molecules"] = molecules
@@ -178,6 +185,40 @@ if "molecules" not in st.session_state:
     st.stop()
 
 molecules, ph = st.session_state["molecules"], st.session_state["ph"]
+
+# --- what this tool can answer for ---------------------------------------
+# Checked before anything is predicted, and one molecule at a time, so a metal
+# complex in a batch is set aside while the organic ones go through as usual.
+accepted, unsupported, unreadable = [], [], []
+for entry in molecules:
+    mol = Chem.MolFromSmiles(entry[1])
+    if mol is None:
+        unreadable.append(entry)
+        continue
+    try:
+        check_supported(mol, entry[0])
+    except UnsupportedMolecule as exc:
+        unsupported.append((entry[0], str(exc)))
+        continue
+    accepted.append(entry)
+
+if unsupported:
+    # check_supported() already opens its message with the molecule's name; bold it there
+    # rather than printing the name twice.
+    listed = "\n".join(f"- {reason.replace(name, f'**{name}**', 1)}"
+                       for name, reason in unsupported)
+    word = "molecule" if len(unsupported) == 1 else "molecules"
+    st.warning(f"**Set aside {len(unsupported)} {word}, not predicted**\n\n{listed}\n\n"
+               f"{UNSUPPORTED_GUIDANCE}")
+
+if unreadable:
+    listed = "\n".join(f"- **{name}** — `{smiles}`" for name, smiles in unreadable)
+    word = "line" if len(unreadable) == 1 else "lines"
+    st.error(f"**RDKit could not read {len(unreadable)} {word}**\n\n{listed}")
+
+if not accepted:
+    st.stop()
+molecules = accepted
 
 # ---------------------------------------------------------------- results
 names = [n for n, _ in molecules]

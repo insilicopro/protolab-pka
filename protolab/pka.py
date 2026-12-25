@@ -6,8 +6,74 @@ agree on what counts as a real site and on which state is proposed at a given pH
 """
 
 from rdkit import Chem
+from rdkit.Chem import rdMolDescriptors
 
 from .molgpka.predict import predict_for_protonate
+
+# What the two engines behind this tool are parameterised for. MolGpKa was trained on
+# drug-like organic molecules, and MMFF94s has no parameters for metal centres, so
+# anything outside this set yields a confident pKa that means nothing and a conformer
+# that either fails to build or is not worth building.
+SUPPORTED_ELEMENTS = {1: "H", 5: "B", 6: "C", 7: "N", 8: "O", 9: "F",
+                      15: "P", 16: "S", 17: "Cl", 35: "Br", 53: "I"}
+
+UNSUPPORTED_GUIDANCE = (
+    "ProtoLab pKa covers purely organic, drug-like molecules only. For a metal complex, "
+    "predict the free, uncoordinated ligand here to settle its peripheral protonation "
+    "states, then treat the metal centre separately: partial charges and coordination "
+    "geometry from DFT (ORCA, Psi4), or a bonded model built with MCPB.py."
+)
+
+
+class UnsupportedMolecule(ValueError):
+    """Input outside what MolGpKa and MMFF94s can be trusted with.
+
+    Carries what was found so a caller can report it: `elements` holds the symbols
+    that are not covered, `fragments` the formulas when the input is not one molecule.
+    """
+
+    def __init__(self, message, elements=(), fragments=()):
+        super().__init__(message)
+        self.elements = tuple(elements)
+        self.fragments = tuple(fragments)
+
+
+def _listed(items):
+    items = list(items)
+    if len(items) == 1:
+        return items[0]
+    return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def check_supported(mol, name="This molecule"):
+    """Raise UnsupportedMolecule unless `mol` is one purely organic ligand.
+
+    Called before anything is predicted or embedded, so a metal complex never
+    reaches the model or the force field.
+    """
+    numbers = {atom.GetAtomicNum() for atom in mol.GetAtoms()}
+
+    if 0 in numbers:
+        raise UnsupportedMolecule(
+            f"{name} contains a dummy or query atom (*). Send a complete structure in "
+            "which every atom is a real element.", elements=("*",))
+
+    table = Chem.GetPeriodicTable()
+    unsupported = sorted(numbers - set(SUPPORTED_ELEMENTS))
+    if unsupported:
+        symbols = [table.GetElementSymbol(number) for number in unsupported]
+        raise UnsupportedMolecule(
+            f"{name} contains {_listed(symbols)}, outside the elements this tool covers "
+            f"({', '.join(SUPPORTED_ELEMENTS.values())}).", elements=symbols)
+
+    fragments = Chem.GetMolFrags(mol, asMols=True, sanitizeFrags=False)
+    if len(fragments) > 1:
+        formulas = [rdMolDescriptors.CalcMolFormula(f) for f in fragments]
+        raise UnsupportedMolecule(
+            f"{name} is {len(fragments)} separate fragments ({_listed(formulas)}), not one "
+            "ligand. Send the ligand on its own, without counter-ions or any coordinated "
+            "part: stripping one here would silently change the net charge you export.",
+            fragments=formulas)
 
 # Chemically non-basic nitrogen patterns that MolGpKa's SMARTS rules can falsely flag
 # as Base. The target atom is always at match index 0.
@@ -85,6 +151,7 @@ def analyze(smiles, ph=7.4, name="ligand"):
     mol_in = Chem.MolFromSmiles(smiles)
     if mol_in is None:
         raise ValueError(f"RDKit could not read this SMILES: {smiles}")
+    check_supported(mol_in, name)  # before the model runs, not after
 
     base, acid, mol = predict_for_protonate(mol_in)
 
