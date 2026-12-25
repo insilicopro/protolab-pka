@@ -1,0 +1,12 @@
+# Only for the command-line script and the parity test, never for the Space.
+-r requirements.txt
+
+openpyxl>=3.1          # scripts/predict_pka_report.py writes .xlsx reports
+matplotlib>=3.8        # scripts/predict_pka_report.py draws the overview figure
+
+# tests/test_parity.py and scripts/convert_weights.py compare against upstream
+# MolGpKa, which needs its original stack. Install these in a conda environment
+# (torch-scatter has no general wheels); see README.md.
+# torch
+# torch-geometric
+# torch-scatter

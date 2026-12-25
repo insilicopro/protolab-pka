@@ -1,0 +1,41 @@
+# Private test molecules and anything derived from them. These are unpublished
+# research compounds: they stay on the local machine and must never reach GitHub
+# or Hugging Face.
+local_samples/
+results/
+ref_files/
+backup/
+
+# The upstream PyTorch checkpoints. scripts/convert_weights.py turns these into the
+# .npz files the app loads; keeping them locally is handy, shipping both is not.
+protolab/molgpka/models/*.pth
+
+# Run outputs
+*_pH*.sdf
+*_pH*.pdb
+*_pH*.csv
+*_pka.json
+*_pka.xlsx
+*_pka.png
+outputs/
+tmp/
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
