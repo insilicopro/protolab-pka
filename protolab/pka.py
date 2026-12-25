@@ -75,7 +75,7 @@ def enrich_sites(data, ph):
                 continue
             path = Chem.GetShortestPath(mol_no_h, s1["heavy_atom_idx"], s2["heavy_atom_idx"])
             if path and len(path) - 1 <= 4:
-                s1["note"] = "Near another basic site (protonating one lowers neighbour pKa)"
+                s1["note"] = "Near another basic site"
                 break
     return mol_no_h
 

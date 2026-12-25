@@ -65,10 +65,11 @@ sidebar as a quick-load list. That folder is git-ignored, along with `results/`,
 
 ```
 app.py                       Streamlit interface
+.streamlit/config.toml       light InSilicoPro theme (slate blue on cool off-white)
 protolab/
   pka.py                     sites, false-positive rules, Henderson-Hasselbalch, protonation
   export.py                  ETKDGv3 + MMFF94s 3D build, SDF / PDB / CSV writers
-  draw.py                    2D depiction with the sites marked
+  draw.py                    2D depiction: rings on the sites, pKa badges in free space
   molgpka/                   vendored MolGpKa inference (see below)
 scripts/
   predict_pka_report.py      command-line batch version, writes JSON / XLSX / PNG / SDF

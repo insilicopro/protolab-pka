@@ -1,0 +1,14 @@
+# InSilicoPro — low-glare light theme for reading structures and numbers.
+[theme]
+base = "light"
+primaryColor = "#2C5F8A"              # slate blue: buttons, focus rings, slider
+backgroundColor = "#F6F8FA"           # cool off-white page
+secondaryBackgroundColor = "#FFFFFF"  # cards, sidebar, table surface
+textColor = "#16222F"                 # deep slate, not black
+font = "sans serif"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
